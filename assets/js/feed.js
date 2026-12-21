@@ -246,7 +246,7 @@ async function cacheSolved(posts) {
     const ids = posts.filter(post => post.data().creator !== userID).map(post => post.id);
     if (!ids.length) return;
     const snapshot = await getDocs(query(collection(db, "users", userID, "solved"), where(documentId(), "in", ids)));
-    solved = new Set(snapshot.docs.map(item => item.id));
+    solved = new Set(snapshot.docs.filter(item => item.data().result !== "ギブアップ").map(item => item.id));
 }
 
 async function cacheCreators(posts) {

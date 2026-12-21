@@ -28,6 +28,7 @@ import {
     addDoc,
     Timestamp,
     serverTimestamp,
+    runTransaction,
     increment} from "https://www.gstatic.com/firebasejs/12.12.1/firebase-firestore.js";
 // TODO: Add SDKs for Firebase products that you want to use
 // https://firebase.google.com/docs/web/setup#available-libraries
@@ -75,6 +76,16 @@ const problemID = params.get("id");
 let userID = "";
 let ans = "";
 let problemCreatorID = "";
+let attemptState = null;
+let authReady = false;
+let problemReady = false;
+let submitting = false;
+const panel = document.getElementById("explanation-panel");
+const giveupDialog = document.getElementById("giveup-dialog");
+const giveupConfirm = document.getElementById("giveup-confirm");
+const giveupCancel = document.getElementById("giveup-cancel");
+const giveupError = document.getElementById("giveup-error");
+let explanation = "";
 
 modal.style.display = "block";
 
@@ -91,9 +102,17 @@ const subjects = {
 
 
 onAuthStateChanged(auth, async (user) => {
+    authReady = false;
+    attemptState = null;
+    userID = user?.uid ?? "";
+    panel.open = false;
+    document.getElementById("explanation-content").replaceChildren();
+    delete document.getElementById("explanation-content").dataset.rendered;
     if (user) {
         // ログイン済み
         message.style.display = "none";
+        submitBtn.disabled = false;
+        answer.disabled = false;
         submitBtn.classList.remove("NA");
         submitBtn.formNoValidate = false;
         login.style.display = "none";
@@ -102,7 +121,8 @@ onAuthStateChanged(auth, async (user) => {
         const solvedSnap = await getDoc(solvedRef);
 
         if (solvedSnap.exists()) {
-            message.textContent = "この問題はすでに解答済みです。";
+            attemptState = solvedSnap.data().result === "ギブアップ" ? "ギブアップ" : "正解";
+            message.textContent = attemptState === "ギブアップ" ? "この問題はギブアップ済みです。" : "この問題はすでに解答済みです。";
             submitBtn.disabled = true;
             answer.disabled = true;
             submitBtn.classList.add("NA");
@@ -123,6 +143,7 @@ onAuthStateChanged(auth, async (user) => {
         submitBtn.classList.add("NA");
         submitBtn.formNoValidate = true;
     }
+    authReady = true;
 });
 
 await getDoc(doc(db, "posts", problemID)).then(async snapshot => {
@@ -141,12 +162,21 @@ await getDoc(doc(db, "posts", problemID)).then(async snapshot => {
         return;
     }
 
-    const panel = document.getElementById("explanation-panel");
     const explanationContent = document.getElementById("explanation-content");
-    const explanation = typeof data.explanation === "string" ? data.explanation.trim() : "";
+    explanation = typeof data.explanation === "string" ? data.explanation.trim() : "";
     panel.hidden = false;
+    panel.querySelector("summary").addEventListener("click", event => {
+        if (panel.open || !explanation) return;
+        if (!authReady || !problemReady || submitting) { event.preventDefault(); return; }
+        if (userID && (attemptState || userID === problemCreatorID)) return;
+        event.preventDefault();
+        if (!userID) { alert("解説を見るにはログインが必要です．"); return; }
+        giveupError.textContent = "";
+        giveupDialog.showModal();
+    });
     panel.addEventListener("toggle", async () => {
         if (!panel.open || explanationContent.dataset.rendered) return;
+        if (explanation && (!authReady || !userID || (!attemptState && userID !== problemCreatorID))) { panel.open = false; return; }
         explanationContent.dataset.rendered = "true";
         if (!explanation) {
             explanationContent.textContent = "この問題にはまだ解説がありません．";
@@ -163,6 +193,7 @@ await getDoc(doc(db, "posts", problemID)).then(async snapshot => {
 
     ans = data.answer;
     problemCreatorID = data.creator;
+    problemReady = true;
     updateRate(data);
     updateCreatorSolvedState();
 
@@ -189,8 +220,6 @@ await getDoc(doc(db, "posts", problemID)).then(async snapshot => {
 
 modal.style.display = "none";
 
-let submitting = false;
-
 function updateRate(data) {
     const answerCount = Number(data.answerCount ?? 0);
     const correctCount = Number(data.correctCount ?? 0);
@@ -215,54 +244,72 @@ function updateCreatorSolvedState() {
 }
 
 
-form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+// The terminal marker and answer record are committed together so that two tabs
+// cannot both submit after a correct answer or a give-up.
+async function recordAttempt(input, result) {
+    const uid = userID;
+    const marker = doc(db, "users", uid, "solved", problemID);
+    const answerRef = doc(collection(db, "answers"));
+    return runTransaction(db, async tx => {
+        const existing = await tx.get(marker);
+        if (existing.exists()) return existing.data().result === "ギブアップ" ? "ギブアップ" : "正解";
+        if (result === "正解" || result === "ギブアップ") {
+            tx.set(marker, result === "正解" ? {timestamp: serverTimestamp()} : {
+                timestamp: serverTimestamp(), result: "ギブアップ"
+            });
+        }
+        tx.set(answerRef, {input, problemID, result, timestamp: serverTimestamp(), userID: uid});
+        return result;
+    });
+}
 
-    if (submitting) return;
+function lockAttempt(state) {
+    attemptState = state;
+    answer.disabled = true;
+    submitBtn.disabled = true;
+    submitBtn.classList.add("NA");
+    message.textContent = state === "ギブアップ" ? "この問題はギブアップ済みです。" : "この問題はすでに解答済みです。";
+    message.style.display = "block";
+}
+
+giveupCancel.addEventListener("click", () => giveupDialog.close());
+giveupDialog.addEventListener("cancel", event => { if (submitting) event.preventDefault(); });
+giveupConfirm.addEventListener("click", async () => {
+    if (submitting || !authReady || !problemReady || !userID || !explanation || userID === problemCreatorID) return;
     submitting = true;
-
+    giveupConfirm.disabled = giveupCancel.disabled = true;
+    giveupError.textContent = "";
     try {
-
-        if (userID == "" || ans == "") return;
-        if (userID === problemCreatorID) {
-            alert("作成者は正解扱いのため，解答を送信できません。");
-            return;
-        }
-
-        
-        const solvedRef = doc(db, "users", userID, "solved", problemID);
-        const solvedSnap = await getDoc(solvedRef);
-
-        if (solvedSnap.exists()) {
-            alert("この問題はすでに解答済みです。");
-            return;
-        }
-
-        modal.style.display = "block";
-        if (answer.value == ans) {
-
-            const userRef = doc(db, "users", userID, "solved", problemID);
-
-            const snapshot = await getDoc(userRef);
-
-            if (!snapshot.exists()) {
-                // 存在しないので追加
-                await setDoc(userRef, {
-                    timestamp: serverTimestamp()
-                });
-            }
-        }
-        const result = answer.value == ans ? "正解" : "不正解";
-        await addDoc(collection(db, "answers"), {
-            input: answer.value,
-            problemID: problemID,
-            result: result,
-            timestamp: serverTimestamp(),
-            userID: userID
-        });
-        modal.style.display = "none";
-        window.location.href = `answer.html?id=${problemID}`;
+        const state = await recordAttempt("—", "ギブアップ");
+        lockAttempt(state);
+        giveupDialog.close();
+        panel.open = true;
+        // Statistics are updated asynchronously by the existing answers trigger.
+    } catch (error) {
+        console.error(error);
+        giveupError.textContent = "記録できませんでした．もう一度お試しください．";
     } finally {
         submitting = false;
+        giveupConfirm.disabled = giveupCancel.disabled = false;
+    }
+});
+
+form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (submitting || !authReady || !problemReady || !userID || !ans || attemptState || userID === problemCreatorID) return;
+    submitting = true;
+    modal.style.display = "block";
+    try {
+        const input = answer.value;
+        const result = input == ans ? "正解" : "不正解";
+        const state = await recordAttempt(input, result);
+        if (state !== "不正解") lockAttempt(state);
+        window.location.href = `answer.html?id=${encodeURIComponent(problemID)}`;
+    } catch (error) {
+        console.error(error);
+        alert("解答を記録できませんでした．もう一度お試しください．");
+    } finally {
+        submitting = false;
+        modal.style.display = "none";
     }
 });
