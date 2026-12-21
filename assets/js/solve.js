@@ -69,7 +69,8 @@ const rate = document.getElementById("rate");
 const answer = document.getElementById("answer");
 const submitBtn = document.getElementById("submit-btn");
 const form = document.getElementById("form");
-const answerBtn = document.getElementById("answer-btn");
+const historyTab = document.getElementById("history-tab");
+const editorialTab = document.getElementById("editorial-tab");
 
 const params = new URLSearchParams(window.location.search);
 const problemID = params.get("id");
@@ -80,7 +81,7 @@ let attemptState = null;
 let authReady = false;
 let problemReady = false;
 let submitting = false;
-const panel = document.getElementById("explanation-panel");
+const editorialURL = `editorial.html?id=${encodeURIComponent(problemID ?? "")}`;
 const giveupDialog = document.getElementById("giveup-dialog");
 const giveupConfirm = document.getElementById("giveup-confirm");
 const giveupCancel = document.getElementById("giveup-cancel");
@@ -89,8 +90,17 @@ let explanation = "";
 
 modal.style.display = "block";
 
-answerBtn.addEventListener('click', () => {
-    window.location.href = `answer.html?id=${problemID}`;
+document.getElementById("problem-tab").href = `solve.html?id=${encodeURIComponent(problemID ?? "")}`;
+historyTab.href = `answer.html?id=${encodeURIComponent(problemID ?? "")}`;
+editorialTab.addEventListener("click", () => {
+    if (!authReady || !problemReady || submitting) return;
+    if (!explanation || (userID && (attemptState || userID === problemCreatorID))) {
+        window.location.href = editorialURL;
+        return;
+    }
+    if (!userID) { alert("解説を見るにはログインが必要です．"); return; }
+    giveupError.textContent = "";
+    giveupDialog.showModal();
 });
 
 const subjects = {
@@ -105,9 +115,6 @@ onAuthStateChanged(auth, async (user) => {
     authReady = false;
     attemptState = null;
     userID = user?.uid ?? "";
-    panel.open = false;
-    document.getElementById("explanation-content").replaceChildren();
-    delete document.getElementById("explanation-content").dataset.rendered;
     if (user) {
         // ログイン済み
         message.style.display = "none";
@@ -162,34 +169,7 @@ await getDoc(doc(db, "posts", problemID)).then(async snapshot => {
         return;
     }
 
-    const explanationContent = document.getElementById("explanation-content");
     explanation = typeof data.explanation === "string" ? data.explanation.trim() : "";
-    panel.hidden = false;
-    panel.querySelector("summary").addEventListener("click", event => {
-        if (panel.open || !explanation) return;
-        if (!authReady || !problemReady || submitting) { event.preventDefault(); return; }
-        if (userID && (attemptState || userID === problemCreatorID)) return;
-        event.preventDefault();
-        if (!userID) { alert("解説を見るにはログインが必要です．"); return; }
-        giveupError.textContent = "";
-        giveupDialog.showModal();
-    });
-    panel.addEventListener("toggle", async () => {
-        if (!panel.open || explanationContent.dataset.rendered) return;
-        if (explanation && (!authReady || !userID || (!attemptState && userID !== problemCreatorID))) { panel.open = false; return; }
-        explanationContent.dataset.rendered = "true";
-        if (!explanation) {
-            explanationContent.textContent = "この問題にはまだ解説がありません．";
-            return;
-        }
-        explanationContent.innerHTML = DOMPurify.sanitize(marked.parse(explanation));
-        explanationContent.querySelectorAll("a").forEach(a => {
-            a.target = "_blank";
-            a.rel = "noopener noreferrer";
-        });
-        await window.MathJax?.startup?.promise;
-        await window.MathJax?.typesetPromise?.([explanationContent]);
-    });
 
     ans = data.answer;
     problemCreatorID = data.creator;
@@ -283,7 +263,7 @@ giveupConfirm.addEventListener("click", async () => {
         const state = await recordAttempt("—", "ギブアップ");
         lockAttempt(state);
         giveupDialog.close();
-        panel.open = true;
+        window.location.href = editorialURL;
         // Statistics are updated asynchronously by the existing answers trigger.
     } catch (error) {
         console.error(error);

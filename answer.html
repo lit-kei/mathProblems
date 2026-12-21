@@ -6,6 +6,7 @@
     <title>数楽問題倉庫</title>
 	<link rel="stylesheet" href="assets/css/style.css">
 	<link rel="stylesheet" href="assets/css/answer.css">
+    <link rel="stylesheet" href="assets/css/problem-tabs.css">
 	<script>
     window.MathJax = {
         tex: {
@@ -47,7 +48,11 @@
             <div id="main">
                 <h2 id="title">---</h2>
                 <span id="message100" class="message">数楽問題倉庫の 100 問目の問題です！ 解いてくれてありがとう！</span>
-                <button type="button" id="solve-btn" class="blue" style="display: block; margin-bottom: 15px;">問題を見る</button>
+                <nav class="problem-tabs" aria-label="問題メニュー">
+                    <a id="solve-btn" href="#">問題</a>
+                    <a id="history-tab" href="#" aria-current="page">回答一覧</a>
+                    <a id="editorial-tab" href="#">解説</a>
+                </nav>
                 <h3>回答一覧</h3>
                 <div class="table-wrapper">
                     <table>

@@ -70,9 +70,9 @@ let animation100 = false;
 modal.style.display = "block";
 
 
-document.getElementById("solve-btn").addEventListener('click', () => {
-    window.location.href = `solve.html?id=${problemID}`;
-});
+document.getElementById("solve-btn").href = `solve.html?id=${encodeURIComponent(problemID ?? "")}`;
+document.getElementById("history-tab").href = `answer.html?id=${encodeURIComponent(problemID ?? "")}`;
+document.getElementById("editorial-tab").href = `editorial.html?id=${encodeURIComponent(problemID ?? "")}`;
 
 onAuthStateChanged(auth, async (user) => {
     if (user) {

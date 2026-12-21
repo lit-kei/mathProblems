@@ -1,0 +1,4 @@
+.problem-tabs { display: flex; flex-wrap: wrap; gap: 0; width: 100%; border-bottom: 1px solid #dee2e6; margin: 12px 0 24px; }
+.problem-tabs a, .problem-tabs button { box-sizing: border-box; display: inline-block; padding: 10px 18px; margin: 0 0 -1px; font: inherit; color: #555; background: transparent; border: 0; border-bottom: 2px solid transparent; text-decoration: none; cursor: pointer; }
+.problem-tabs [aria-current="page"] { color: #2464a0; border-bottom-color: #3977c5; font-weight: 600; }
+.problem-tabs a:hover, .problem-tabs button:hover { background: #f3f5f7; }

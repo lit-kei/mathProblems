@@ -6,6 +6,7 @@
     <title>数楽問題倉庫</title>
 	<link rel="stylesheet" href="assets/css/style.css">
 	<link rel="stylesheet" href="assets/css/solve.css">
+    <link rel="stylesheet" href="assets/css/problem-tabs.css">
 	<script>
     window.MathJax = {
         tex: {
@@ -53,7 +54,11 @@
                 
                 <span class="info">Creator: <span id="name" class="name"></span></span>
                 <span class="info">正答率: <span id="rate" class="rate"></span></span>
-                <button type="button" id="answer-btn" class="blue" style="display: block; margin: 0 0 10px;">自分の回答を見る</button>
+                <nav class="problem-tabs" aria-label="問題メニュー">
+                    <a id="problem-tab" href="#" aria-current="page">問題</a>
+                    <a id="history-tab" href="#">回答一覧</a>
+                    <button type="button" id="editorial-tab">解説</button>
+                </nav>
                 <div class="markdown-body">
                     <div id="problem"></div>
                 </div>
@@ -72,10 +77,6 @@
                     </div>
                     <button type="submit" class="blue" id="submit-btn">送信</button>
                 </form>
-                <details id="explanation-panel" class="explanation-panel" hidden>
-                    <summary>解説を見る</summary>
-                    <div class="markdown-body" id="explanation-content"></div>
-                </details>
                 <span id="message" class="message">問題に解答するには <a href="login.html" style="color: blue;">ログイン</a> が必要です．</span>
             </div>
         </div>

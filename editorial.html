@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>解説 | 数楽問題倉庫</title>
+	<link rel="stylesheet" href="assets/css/style.css">
+	<link rel="stylesheet" href="assets/css/solve.css">
+    <link rel="stylesheet" href="assets/css/problem-tabs.css">
+	<script>
+    window.MathJax = {
+        tex: {
+            inlineMath: [['$', '$']],
+            displayMath: [["$$", "$$"]]
+        },
+        options: {
+            enableMenu: false
+        }
+    };
+    </script>
+    <script id="MathJax-script" async
+            src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+</head>
+<body>
+    <header>
+        <img src="assets/image/logo.png" alt="数楽問題倉庫のロゴ" class="logo" onclick="window.location.href = 'index.html'">
+        <div class="links">
+            <a href="index.html">問題を解く</a>
+            <a href="myProblems.html">問題を作る</a>
+        </div>
+        <div>
+            
+            <button class="login-btn" id="login-btn" onclick="window.location.href = `login.html`">
+            <svg xmlns="http://w3.org" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+                <polyline points="10 17 15 12 10 7"></polyline>
+                <line x1="15" y1="12" x2="3" y2="12"></line>
+            </svg>
+            <span>ログイン</span>
+            </button>
+            <span id="user-name"></span>
+        </div>
+    </header>
+    <main>
+        <div class="container">
+            <div class="main">
+                <div class="title"><h2 id="title">解説</h2><span class="category" id="category" hidden></span></div>
+                <nav class="problem-tabs" aria-label="問題メニュー">
+                    <a id="problem-tab" href="#">問題</a>
+                    <a id="history-tab" href="#">回答一覧</a>
+                    <a id="editorial-tab" href="#" aria-current="page">解説</a>
+                </nav>
+                <section class="editorial-section" aria-labelledby="editorial-heading">
+                    <h3 id="editorial-heading">解説</h3>
+                    <p class="editorial-note" id="editorial-note" role="status">読み込み中です．</p>
+                    <div class="markdown-body" id="editorial-content" hidden></div>
+                    <button type="button" class="blue" id="giveup-open" hidden>ギブアップして解説を見る</button>
+                </section>
+            </div>
+        </div>
+    </main>
+    <dialog id="giveup-dialog" aria-labelledby="giveup-title">
+        <h3 id="giveup-title">ギブアップしますか？</h3>
+        <p>解説を見るとギブアップとして記録され，正答率に反映されます．以後この問題には解答できません．</p>
+        <p id="giveup-error" role="alert"></p>
+        <div class="giveup-actions">
+            <button type="button" id="giveup-cancel">キャンセル</button>
+            <button type="button" class="blue" id="giveup-confirm">ギブアップして解説を見る</button>
+        </div>
+    </dialog>
+    <div class="search-modal" id="search-modal">
+        <div class="spinner" id="spinner"></div>
+    </div>
+	
+	 <script src="assets/js/editorial.js" type="module"></script>
+</body>
+</html>
