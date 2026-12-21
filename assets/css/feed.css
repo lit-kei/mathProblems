@@ -294,3 +294,8 @@ main {
     transform: scale(1);
   }
 }
+
+/* Keep the list usable while supplementary data arrives. */
+.problem { animation-duration: .18s; }
+.problem .creator-loading { color: #999; font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .problem { animation: none; opacity: 1; transform: none; } }

@@ -63,7 +63,10 @@ const searchInput = document.getElementById("search-input");
 const clearSearchBtn = document.getElementById("clear-search-btn");
 
 let userID = "";
-let solved = new Set();
+let pageGeneration = 0;
+let authGeneration = 0;
+const profileRequests = new Map();
+let mathQueue = Promise.resolve();
 let loading = false;
 let currentSort = SORT_CREATED;
 let pageIndex = 0;
@@ -82,10 +85,10 @@ const subjects = {
 
 modal.style.display = "block";
 
-onAuthStateChanged(auth, async (user) => {
-    await loadUserState(user);
+onAuthStateChanged(auth, (user) => {
+    loadUserState(user);
     resetPagination();
-    await loadProblems();
+    void loadProblems(null, true);
 });
 
 createdAtFilter.addEventListener("click", async () => {
@@ -131,25 +134,36 @@ clearSearchBtn.addEventListener("click", async () => {
     await loadProblems();
 });
 
-async function loadUserState(user) {
-    main.innerHTML = "";
+function fetchProfile(uid) {
+    if (!uid) return Promise.resolve({username: "***", color: ""});
+    if (userCache.has(uid)) return Promise.resolve(userCache.get(uid));
+    if (profileRequests.has(uid)) return profileRequests.get(uid);
+    const pending = getDoc(doc(db, "users", uid)).then(snapshot => {
+        const profile = snapshot.exists() ? snapshot.data() : {username: "***", color: ""};
+        userCache.set(uid, profile);
+        return profile;
+    }).finally(() => profileRequests.delete(uid));
+    profileRequests.set(uid, pending);
+    return pending;
+}
 
-    if (user) {
-        login.style.display = "none";
-        userID = user.uid;
+function showName(element, profile) {
+    element.className = "name " + (profile.color ?? "");
+    element.textContent = profile.username ?? "***";
+}
 
-        const snapshot = await getDoc(doc(db, "users", user.uid));
-        const data = snapshot.data();
-        userName.innerHTML = `ようこそ，<span class="name ${data.color}">${data.username}</span>`;
-        userCache.set(user.uid, data);
-
-        solved = new Set();
-    } else {
-        login.style.display = "flex";
-        userName.textContent = "";
-        userID = "";
-        solved = new Set();
-    }
+function loadUserState(user) {
+    const token = ++authGeneration;
+    userID = user?.uid ?? "";
+    userName.textContent = "";
+    login.style.display = user ? "none" : "flex";
+    if (!user) return;
+    void fetchProfile(user.uid).then(profile => {
+        if (token !== authGeneration) return;
+        const span = document.createElement("span");
+        showName(span, profile);
+        userName.replaceChildren("ようこそ，", span);
+    }).catch(error => console.warn("Profile:", error));
 }
 
 function resetPagination() {
@@ -185,8 +199,10 @@ function makeProblemsQuery(cursor = null) {
     return query(collection(db, "posts"), ...constraints);
 }
 
-async function loadProblems(cursor = null) {
-    if (loading) return;
+async function loadProblems(cursor = null, force = false) {
+    if (loading && !force) return;
+    const token = ++pageGeneration;
+    const uid = userID;
     loading = true;
     modal.style.display = "block";
     setFilterState();
@@ -196,17 +212,20 @@ async function loadProblems(cursor = null) {
 
     try {
         const snapshot = await getDocs(makeProblemsQuery(cursor));
+        if (token !== pageGeneration) return;
         const docs = snapshot.docs.slice(0, PAGE_SIZE);
         
         hasNextPage = snapshot.docs.length > PAGE_SIZE;
         lastVisible = docs.length > 0 ? docs[docs.length - 1] : null;
 
-        await Promise.all([cacheCreators(docs), cacheSolved(docs)]);
-        renderProblems(docs);
+        const cards = renderProblems(docs, uid);
         updatePagination(docs.length);
-        await window.MathJax?.startup?.promise;
-        await window.MathJax?.typesetPromise?.([main]);
+        // Supplementary reads never block rendering, pagination or the spinner.
+        void updateCreators(docs, cards, token);
+        void updateSolved(docs, cards, uid, token);
+        queueMath(token);
     } catch (error) {
+        if (token !== pageGeneration) return;
         console.error(error);
         const message = error && error.message ? error.message : "";
         emptyMessage.textContent = message.includes("index") || message.includes("インデックス")
@@ -215,9 +234,11 @@ async function loadProblems(cursor = null) {
         emptyMessage.style.display = "block";
         updatePagination(0);
     } finally {
-        modal.style.display = "none";
-        loading = false;
-        setPaginationState(false);
+        if (token === pageGeneration) {
+            modal.style.display = "none";
+            loading = false;
+            setPaginationState(false);
+        }
     }
 }
 
@@ -240,38 +261,59 @@ function updatePagination(renderedCount) {
         : `${pageIndex + 1}ページ目`;
 }
 
-async function cacheSolved(posts) {
-    solved = new Set();
-    if (!userID) return;
-    const ids = posts.filter(post => post.data().creator !== userID).map(post => post.id);
+const solvedIcon = `<svg class="solved-icon" xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-label="正解済み"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+
+async function updateSolved(posts, cards, uid, token) {
+    if (!uid) return;
+    const ids = posts.filter(post => post.data().creator !== uid).map(post => post.id);
     if (!ids.length) return;
-    const snapshot = await getDocs(query(collection(db, "users", userID, "solved"), where(documentId(), "in", ids)));
-    solved = new Set(snapshot.docs.filter(item => item.data().result !== "ギブアップ").map(item => item.id));
+    try {
+        const snapshot = await getDocs(query(collection(db, "users", uid, "solved"), where(documentId(), "in", ids)));
+        if (token !== pageGeneration || uid !== userID) return;
+        for (const item of snapshot.docs) {
+            if (item.data().result === "ギブアップ") continue;
+            const placeholder = cards.get(item.id)?.querySelector(".solved-placeholder");
+            if (placeholder) placeholder.outerHTML = solvedIcon;
+        }
+    } catch (error) {
+        console.warn("Solved status:", error);
+    }
 }
 
-async function cacheCreators(posts) {
-    const uids = [...new Set(posts.map(post => post.data().creator))];
-
-    await Promise.all(
-        uids.map(async (uid) => {
-            if (userCache.has(uid)) return;
-
-            const snap = await getDoc(doc(db, "users", uid));
-
-            if (snap.exists()) {
-                userCache.set(uid, snap.data());
-            } else {
-                userCache.set(uid, {
-                    username: undefined,
-                    color: ""
-                });
-            }
-        })
-    );
+async function updateCreators(posts, cards, token) {
+    await Promise.all(posts.map(async post => {
+        const uid = post.data().creator;
+        const element = cards.get(post.id)?.querySelector(".creator .name");
+        if (!element) return;
+        try {
+            const profile = await fetchProfile(uid);
+            if (token !== pageGeneration) return;
+            showName(element, profile);
+            element.classList.remove("creator-loading");
+        } catch (error) {
+            if (token !== pageGeneration) return;
+            element.classList.remove("creator-loading");
+            element.textContent = "***";
+            console.warn("Creator:", error);
+        }
+    }));
 }
 
-function renderProblems(posts) {
+function queueMath(token) {
+    const render = () => {
+        mathQueue = mathQueue.catch(() => {}).then(async () => {
+            await window.MathJax?.startup?.promise;
+            if (token !== pageGeneration) return;
+            await window.MathJax?.typesetPromise?.([main]);
+        }).catch(error => console.warn("MathJax:", error));
+    };
+    if (window.MathJax?.startup?.promise || window.MathJax?.typesetPromise) render();
+    else document.getElementById("MathJax-script")?.addEventListener("load", render, {once: true});
+}
+
+function renderProblems(posts, uid) {
     const fragment = document.createDocumentFragment();
+    const cards = new Map();
 
     if (posts.length === 0) {
         emptyMessage.textContent = searchTerm
@@ -279,15 +321,15 @@ function renderProblems(posts) {
             : "表示できる問題がありません。";
         emptyMessage.style.display = "block";
         main.append(fragment);
-        return;
+        return cards;
     }
 
     posts.forEach((post, index) => {
         const data = post.data();
-        const content = DOMPurify.sanitize(marked.parse(data.content));
-        const user = userCache.get(data.creator) ?? {username: undefined, color: ""};
+        const content = DOMPurify.sanitize(marked.parse(typeof data.content === "string" ? data.content : ""));
+        const user = userCache.get(data.creator);
         const subject = subjects[data.category] ?? {text: data.category || "未分類", color: "#5f86c9"};
-        const isSolved = solved.has(post.id) || (userID && data.creator === userID);
+        const isSolved = !!uid && data.creator === uid;
         const problem = document.createElement("div");
         problem.className = "problem";
 
@@ -295,16 +337,15 @@ function renderProblems(posts) {
         <div class="problem-meta">
             <span class="category" style="background-color: ${subject.color}">${subject.text}</span>
             ${formatRateBar(data)}
-            ${isSolved ? `
-                <svg class="solved-icon" xmlns="http://w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-label="正解済み">
-                <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-` : '<span class="solved-placeholder" aria-hidden="true"></span>'}
+            ${isSolved ? solvedIcon : '<span class="solved-placeholder" aria-hidden="true"></span>'}
         </div>
-        <h3 class="title">${data.title}</h3>
+        <h3 class="title"></h3>
         <div class="content">${content}</div>
-        <span class="creator"><span class="name ${user.color ?? ""}">${user.username ?? "***"}</span></span>
+        <span class="creator"><span class="name creator-loading">…</span></span>
         `;
+        problem.querySelector(".title").textContent = data.title ?? "";
+        if (user) showName(problem.querySelector(".creator .name"), user);
+        cards.set(post.id, problem);
         problem.querySelectorAll("a").forEach(a => {
             a.target = "_blank";
             a.rel = "noopener noreferrer";
@@ -312,11 +353,12 @@ function renderProblems(posts) {
         problem.addEventListener("click", () => {
             window.location.href = `solve.html?id=${post.id}`;
         });
-        problem.style.animationDelay = `${index * 0.02}s`;
+        problem.style.animationDelay = `${Math.min(index, 4) * 0.015}s`;
         fragment.append(problem);
     });
 
     main.append(fragment);
+    return cards;
 }
 
 function normalizeSearchTerm(value) {
