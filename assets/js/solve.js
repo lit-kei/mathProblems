@@ -111,94 +111,99 @@ const subjects = {
 };
 
 
-onAuthStateChanged(auth, async (user) => {
+// Wait for Firebase Auth before reading protected documents.
+let authGeneration = 0;
+onAuthStateChanged(auth, async user => {
+    const generation = ++authGeneration;
     authReady = false;
+    problemReady = false;
     attemptState = null;
     userID = user?.uid ?? "";
-    if (user) {
-        // ログイン済み
-        message.style.display = "none";
-        submitBtn.disabled = false;
-        answer.disabled = false;
-        submitBtn.classList.remove("NA");
-        submitBtn.formNoValidate = false;
-        login.style.display = "none";
-        userID = user.uid;
-        const solvedRef = doc(db, "users", user.uid, "solved", problemID);
-        const solvedSnap = await getDoc(solvedRef);
-
-        if (solvedSnap.exists()) {
-            attemptState = solvedSnap.data().result === "ギブアップ" ? "ギブアップ" : "正解";
-            message.textContent = attemptState === "ギブアップ" ? "この問題はギブアップ済みです。" : "この問題はすでに解答済みです。";
-            submitBtn.disabled = true;
-            answer.disabled = true;
+    submitBtn.disabled = true;
+    answer.disabled = true;
+    editorialTab.disabled = true;
+    modal.style.display = "block";
+    try {
+        if (!problemID) throw new Error("問題IDが指定されていません。");
+        const snapshot = await getDoc(doc(db, "posts", problemID));
+        if (generation !== authGeneration) return;
+        if (!snapshot.exists() || snapshot.data().status !== "approved") throw new Error("公開されている問題が見つかりません。");
+        const data = snapshot.data();
+        explanation = typeof data.explanation === "string" ? data.explanation.trim() : "";
+        ans = data.answer == null ? "" : String(data.answer);
+        problemCreatorID = data.creator;
+        title.textContent = data.title ?? "";
+        const subject = subjects[data.category] ?? {text: data.category || "未分類", color: "#5f86c9"};
+        category.textContent = subject.text;
+        category.style.backgroundColor = subject.color;
+        const raw = typeof data.content === "string" ? data.content : "";
+        if (window.DOMPurify && window.marked) {
+            problem.innerHTML = DOMPurify.sanitize(marked.parse(raw));
+            problem.querySelectorAll("a").forEach(a => { a.target = "_blank"; a.rel = "noopener noreferrer"; });
+        } else {
+            problem.textContent = raw;
+        }
+        updateRate(data);
+        problemReady = true;
+        login.style.display = user ? "none" : "flex";
+        userName.textContent = "";
+        name.textContent = "***";
+        // An unavailable profile must not prevent the problem itself from displaying.
+        if (data.creator) getDoc(doc(db, "users", data.creator)).then(creator => {
+            if (generation !== authGeneration || !creator.exists()) return;
+            const profile = creator.data();
+            name.textContent = profile.username ?? "***";
+            name.className = "name " + (profile.color ?? "");
+        }).catch(console.warn);
+        if (user) {
+            const [solvedSnap, profile] = await Promise.all([
+                getDoc(doc(db, "users", user.uid, "solved", problemID)),
+                getDoc(doc(db, "users", user.uid)).catch(() => null)
+            ]);
+            if (generation !== authGeneration) return;
+            if (profile?.exists()) {
+                const span = document.createElement("span");
+                span.className = "name " + (profile.data().color ?? "");
+                span.textContent = profile.data().username ?? "";
+                userName.append("ようこそ，", span);
+            }
+            message.style.display = "none";
+            submitBtn.formNoValidate = false;
+            if (solvedSnap.exists()) lockAttempt(solvedSnap.data().result === "ギブアップ" ? "ギブアップ" : "正解");
+            else if (user.uid === problemCreatorID) updateCreatorSolvedState();
+            else {
+                submitBtn.disabled = false;
+                answer.disabled = false;
+                submitBtn.classList.remove("NA");
+            }
+        } else {
+            message.textContent = "問題に解答するにはログインが必要です。";
+            message.style.display = "block";
             submitBtn.classList.add("NA");
-
+        }
+        authReady = true;
+        editorialTab.disabled = false;
+    } catch (error) {
+        console.error("Problem loading failed:", error);
+        if (generation === authGeneration) {
+            message.textContent = problemReady ? "解答状態を確認できませんでした。再読み込みしてください。" : "問題を読み込めませんでした。再読み込みしてください。";
             message.style.display = "block";
         }
-        await getDoc(doc(db, "users", user.uid)).then(async snapshot => {
-            const data = snapshot.data();
-            userName.innerHTML = `ようこそ，<span class="name ${data.color}">${data.username}</span>`;
-        });
-        updateCreatorSolvedState();
-
-    } else {
-        // 未ログイン
-        login.style.display = "flex";
-        userName.textContent = "";
-        message.style.display = "block";
-        submitBtn.classList.add("NA");
-        submitBtn.formNoValidate = true;
-    }
-    authReady = true;
-});
-
-await getDoc(doc(db, "posts", problemID)).then(async snapshot => {
-    if (!snapshot.exists()) {
-        window.location.href = "index.html";
-        return;
-    }
-
-    const data = snapshot.data();
-
-    // 承認されていない問題は表示しない
-    if (data.status !== "approved"/* && data.status !== "partial-approved"*/) {
-        alert("承認されていません。")
-        window.location.href = "index.html";
-        
-        return;
-    }
-
-    explanation = typeof data.explanation === "string" ? data.explanation.trim() : "";
-
-    ans = data.answer;
-    problemCreatorID = data.creator;
-    problemReady = true;
-    updateRate(data);
-    updateCreatorSolvedState();
-
-    await getDoc(doc(db, "users", data.creator)).then(creator => {
-        if (!creator.exists()) {
-            name.textContent = "***";
-        } else {
-            const creatorData = creator.data();
-            name.textContent = creatorData.username;
-            name.classList.add(creatorData.color);
+    } finally {
+        if (generation === authGeneration) {
+            modal.style.display = "none";
+            // MathJax may load after the Firestore request; never block the page on it.
+            const typeset = async () => {
+                try {
+                    await window.MathJax?.startup?.promise;
+                    if (generation === authGeneration) await window.MathJax?.typesetPromise?.([problem]);
+                } catch (error) { console.warn("MathJax:", error); }
+            };
+            if (window.MathJax?.typesetPromise || window.MathJax?.startup?.promise) void typeset();
+            else document.getElementById("MathJax-script")?.addEventListener("load", typeset, {once:true});
         }
-        title.textContent = data.title;
-        problem.innerHTML = DOMPurify.sanitize(marked.parse(data.content));
-        problem.querySelectorAll("a").forEach(a => {
-            a.target = "_blank";
-            a.rel = "noopener noreferrer";
-        });
-        category.textContent = subjects[data.category].text;
-        category.style.backgroundColor = subjects[data.category].color;
-
-        MathJax.typeset();
-    });
+    }
 });
-
-modal.style.display = "none";
 
 function updateRate(data) {
     const answerCount = Number(data.answerCount ?? 0);
