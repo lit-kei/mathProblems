@@ -98,7 +98,7 @@ onAuthStateChanged(auth, async (user) => {
                 tr.innerHTML = `
                 <td>${problem.data().title}</td>
                 <td>${date}</td>
-                <td><span class="${problem.data().status}">${problem.data().status}</span></td>
+                <td><span class="${problem.data().status}">${problem.data().status}</span>${problem.data().status === "approved" ? '<small class="editorial-state">' + ({submitted:"解説承認待ち",rejected:"解説差し戻し",approved:"解説承認済み",draft:"解説下書き"}[problem.data().explanationRequestStatus] ?? (problem.data().explanation?.trim() ? "解説あり" : "解説未登録")) + '</small>' : ""}</td>
                 `;
                 tr.addEventListener('click', () => {
                     window.location.href = `make.html?id=${problem.id}`;

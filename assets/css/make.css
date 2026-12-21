@@ -225,3 +225,10 @@ form.NA button[type="submit"] {
         margin-bottom: 20px;
     }
 }
+.editorial-request-box { box-sizing:border-box; width:100%; text-align:left; border:1px solid #dee2e6; padding:16px; margin:12px 0; }
+.editorial-request-box h4 { margin:0; }
+.editorial-request-link { color:#2464a0; text-decoration:underline; }
+#problem-actions[hidden], .editorial-request-box[hidden] { display:none !important; }
+.editorial-review-actions { display:flex; flex-wrap:wrap; gap:12px; margin:16px 0; }
+.editorial-review-actions[hidden] { display:none; }
+.editorial-review-actions button { margin:0; }

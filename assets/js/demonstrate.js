@@ -89,7 +89,7 @@ onAuthStateChanged(auth, async (user) => {
             const data = snapshot.data();
             userName.innerHTML = `ようこそ，<span class="name ${data.color}">${data.username}</span>`;
             
-            if (!data.authorization) window.location.href = "index.html";
+            if (data.authorization !== true) { window.location.href = "index.html"; return; }
             
             await getDoc(doc(db, "posts", problemID)).then(submittedProblem => {
                 const data = submittedProblem.data();
@@ -138,11 +138,11 @@ form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (userID == "") return;
 
-    await getDoc(doc(db, "users", userID)).then(snapshot => {
-        if (snapshot.data().authorization == false) {
-            window.location.href = "index.html";
-        }
-    });
+    const admin = await getDoc(doc(db, "users", userID));
+    if (admin.data()?.authorization !== true) {
+        window.location.href = "index.html";
+        return;
+    }
 
     modal.style.display = "block";
 
@@ -163,7 +163,7 @@ form.addEventListener('submit', async (e) => {
                     correctRateSortKey: data.correctRateSortKey ?? 101,
                     creatorIncludedInStats: data.creatorIncludedInStats ?? false,
                     status: status.value,
-                    createdAt: serverTimestamp(),
+                    createdAt: data.createdAt ?? serverTimestamp(),
                     title: title.value
                 }, { merge: true });
                 showToast("公開しました");
@@ -181,7 +181,7 @@ form.addEventListener('submit', async (e) => {
                 correctRateSortKey: data.correctRateSortKey ?? 101,
                 creatorIncludedInStats: data.creatorIncludedInStats ?? false,
                 status: status.value,
-                createdAt: serverTimestamp(),
+                createdAt: data.createdAt ?? serverTimestamp(),
                 title: title.value
             }, { merge: true });
             // 保存したら false にする

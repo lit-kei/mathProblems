@@ -132,7 +132,13 @@
                         <span id="status"></span>
                     </div>
 
-                    <div class="buttons">
+                    <div id="editorial-request-box" class="editorial-request-box" hidden>
+                        <h4>公開後の解説</h4>
+                        <p id="editorial-request-status"></p>
+                        <p>問題文・解答・公開日時は変更されません．解説のみを管理者に申請できます．</p>
+                        <a id="editorial-request-link" class="editorial-request-link" href="#">解説を追加・編集する</a>
+                    </div>
+                    <div class="buttons" id="problem-actions">
                         <div class="good-btns">
                             <button type="submit" value="save" class="blue" formnovalidate>下書き保存</button>
                             <button type="submit" value="publish" class="blue">公開</button>
@@ -152,6 +158,6 @@
         <div class="spinner" id="spinner"></div>
     </div>
 	
-	 <script src="assets/js/make.js" type="module"></script>
+	 <script src="assets/js/make.js?v=editorial-review-1" type="module"></script>
 </body>
 </html>

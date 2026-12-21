@@ -93,3 +93,4 @@ th, td {
         max-width: none;
     }
 }
+.editorial-state { display:block; margin-top:3px; font-size:12px; color:#555; }

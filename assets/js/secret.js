@@ -55,78 +55,64 @@ const db = initializeFirestore(app, {
   }
 });
 
-const login = document.getElementById("login-btn");
-const userName = document.getElementById("user-name");
-const modal = document.getElementById('search-modal');
-const tbody = document.getElementById("tbody");
-
-const userCache = new Map();
-
+const modal = document.getElementById("search-modal");
+const cache = new Map();
+let generation = 0;
 modal.style.display = "block";
-
-
-onAuthStateChanged(auth, async (user) => {
-    if (user) {
-        // ログイン済み
-        login.style.display = "none";
-        await getDoc(doc(db, "users", user.uid)).then(async snapshot => {
-            const data = snapshot.data();
-            if (!data.authorization) window.location.href = "index.html";
-            userName.innerHTML = `ようこそ，<span class="name ${data.color}">${data.username}</span>`;
-            userCache.set(user.uid, data);
-        });
-    } else {
-        // 未ログイン
-        window.location.href = "index.html";
-    }
-});
-const q = query(
-    collection(db, "posts"),
-    where("status", "==", "submitted"),
-    orderBy("createdAt", "asc")
-);
-
-const submittedProblems = await getDocs(q);
-
-
-const uids = [...new Set(submittedProblems.docs.map(post => post.data().creator))];
-
-await Promise.all(
-    uids.map(async (uid) => {
-        if (userCache.has(uid)) return;
-
-        const snap = await getDoc(doc(db, "users", uid));
-
-        if (snap.exists()) {
-            userCache.set(uid, snap.data());
-        } else {
-            userCache.set(uid, {
-                username: undefined
-            });
+function dateText(value) { return value?.toDate?.().toLocaleString("ja-JP") ?? "—"; }
+async function profile(uid) {
+    if (!uid) return {};
+    if (!cache.has(uid)) cache.set(uid, getDoc(doc(db,"users",uid)).then(s => s.data() ?? {}).catch(() => ({})));
+    return cache.get(uid);
+}
+async function render(snapshot, target, editorial, token) {
+    const rows = await Promise.all(snapshot.docs.map(async item => {
+        const data = item.data();
+        const author = await profile(data.creator);
+        const row = document.createElement("tr");
+        const name = document.createElement("span");
+        name.className = "name " + (author.color ?? "");
+        name.textContent = author.username ?? "***";
+        const badge = document.createElement("span");
+        badge.className = "submitted";
+        badge.textContent = editorial ? "解説承認待ち" : "submitted";
+        for (const value of [name,data.title ?? "",dateText(editorial ? data.explanationRequestedAt : data.createdAt),badge]) {
+            const cell = row.insertCell();
+            if (typeof value === "string") cell.textContent = value; else cell.append(value);
         }
-    })
-);
-
-submittedProblems.forEach(problem => {
-    const date = problem.data().createdAt.toDate().toLocaleString("ja-JP", {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit"
-    });
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-        <td><span class="name ${userCache.get(problem.data().creator).color ?? "black"}">${userCache.get(problem.data().creator).username ?? "***"}</span></td>
-        <td>${problem.data().title}</td>
-        <td>${date}</td>
-        <td><span class="${problem.data().status}">${problem.data().status}</span></td>
-    `;
-    tr.addEventListener('click', () => {
-        window.location.href = `demonstrate.html?id=${problem.id}`;
-    });
-    tbody.appendChild(tr);
+        row.tabIndex = 0;
+        const go = () => location.href = (editorial ? "editorial-request.html?review=1&id=" : "demonstrate.html?id=") + encodeURIComponent(item.id);
+        row.addEventListener("click",go);
+        row.addEventListener("keydown",event => { if (event.key === "Enter") go(); });
+        return row;
+    }));
+    if (token !== generation) return;
+    target.replaceChildren(...rows);
+    if (!rows.length) { const row = target.insertRow(); const cell = row.insertCell(); cell.colSpan = 4; cell.textContent = "申請はありません．"; }
+}
+onAuthStateChanged(auth, async user => {
+    const token = ++generation;
+    modal.style.display = "block";
+    document.getElementById("tbody").replaceChildren();
+    document.getElementById("editorial-tbody").replaceChildren();
+    try {
+        if (!user) { location.replace("index.html"); return; }
+        const admin = await profile(user.uid);
+        if (token !== generation) return;
+        if (admin.authorization !== true) { location.replace("index.html"); return; }
+        document.getElementById("login-btn").style.display = "none";
+        document.getElementById("user-name").textContent = "ようこそ，" + (admin.username ?? "");
+        const [problems, editorials] = await Promise.allSettled([
+            getDocs(query(collection(db,"posts"),where("status","==","submitted"),orderBy("createdAt","asc"))),
+            getDocs(query(collection(db,"posts"),where("explanationRequestStatus","==","submitted")))
+        ]);
+        if (token !== generation) return;
+        if (problems.status === "fulfilled") await render(problems.value,document.getElementById("tbody"),false,token);
+        if (editorials.status === "fulfilled") {
+            const docs = editorials.value.docs.filter(item => item.data().status === "approved").sort((a,b)=>(a.data().explanationRequestedAt?.toMillis?.() ?? 0)-(b.data().explanationRequestedAt?.toMillis?.() ?? 0));
+            await render({docs},document.getElementById("editorial-tbody"),true,token);
+        }
+        document.getElementById("admin-load-error").textContent = problems.status === "rejected" || editorials.status === "rejected" ? "一部の申請を読み込めませんでした．アクセス権限を確認してください．" : "";
+    } catch (e) { console.error(e); if (token === generation) document.getElementById("admin-load-error").textContent = "管理画面を読み込めませんでした．"; }
+    finally { if (token === generation) modal.style.display = "none"; }
 });
-
-modal.style.display = "none";
