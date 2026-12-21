@@ -255,8 +255,8 @@ form.NA button[type="submit"] {
     cursor: pointer;
     transition: background-color .15s, border-color .15s;
 }
-.editorial-button.primary { background: #3977c5; border-color: #3977c5; color: #fff; }
-.editorial-button.primary:hover { background: #2e65ab; border-color: #2e65ab; }
+.editorial-button.primary { background: #fff; border-color: #3977c5; color: #222; }
+.editorial-button.primary:hover { background: #f2f6fc; border-color: #2e65ab; }
 .editorial-button.secondary:hover { background: #f2f5f8; }
 .editorial-button.danger { color: #b33; border-color: #d8a4a4; }
 .editorial-button.danger:hover { background: #fff1f1; }
