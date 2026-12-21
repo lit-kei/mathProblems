@@ -141,6 +141,26 @@ await getDoc(doc(db, "posts", problemID)).then(async snapshot => {
         return;
     }
 
+    const panel = document.getElementById("explanation-panel");
+    const explanationContent = document.getElementById("explanation-content");
+    const explanation = typeof data.explanation === "string" ? data.explanation.trim() : "";
+    panel.hidden = false;
+    panel.addEventListener("toggle", async () => {
+        if (!panel.open || explanationContent.dataset.rendered) return;
+        explanationContent.dataset.rendered = "true";
+        if (!explanation) {
+            explanationContent.textContent = "この問題にはまだ解説がありません．";
+            return;
+        }
+        explanationContent.innerHTML = DOMPurify.sanitize(marked.parse(explanation));
+        explanationContent.querySelectorAll("a").forEach(a => {
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+        });
+        await window.MathJax?.startup?.promise;
+        await window.MathJax?.typesetPromise?.([explanationContent]);
+    });
+
     ans = data.answer;
     problemCreatorID = data.creator;
     updateRate(data);

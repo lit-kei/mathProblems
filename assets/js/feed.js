@@ -13,7 +13,7 @@ import {
     doc,
     getDocs,
     getDoc,
-    getCountFromServer,
+    documentId,
     where,
     limit,
     query,
@@ -63,14 +63,14 @@ const searchInput = document.getElementById("search-input");
 const clearSearchBtn = document.getElementById("clear-search-btn");
 
 let userID = "";
-let solved = [];
+let solved = new Set();
+let loading = false;
 let currentSort = SORT_CREATED;
 let pageIndex = 0;
 let pageCursors = [null];
 let lastVisible = null;
 let hasNextPage = false;
 let searchTerm = "";
-let totalPages = 0;
 const userCache = new Map();
 
 const subjects = {
@@ -143,13 +143,12 @@ async function loadUserState(user) {
         userName.innerHTML = `ようこそ，<span class="name ${data.color}">${data.username}</span>`;
         userCache.set(user.uid, data);
 
-        const ansSnapshot = await getDocs(collection(db, "users", user.uid, "solved"));
-        solved = ansSnapshot.docs.map(e => e.id);
+        solved = new Set();
     } else {
         login.style.display = "flex";
         userName.textContent = "";
         userID = "";
-        solved = [];
+        solved = new Set();
     }
 }
 
@@ -158,7 +157,6 @@ function resetPagination() {
     pageCursors = [null];
     lastVisible = null;
     hasNextPage = false;
-    totalPages = 0;
 }
 
 function makeBaseConstraints() {
@@ -187,11 +185,9 @@ function makeProblemsQuery(cursor = null) {
     return query(collection(db, "posts"), ...constraints);
 }
 
-function makeCountQuery() {
-    return query(collection(db, "posts"), ...makeBaseConstraints());
-}
-
 async function loadProblems(cursor = null) {
+    if (loading) return;
+    loading = true;
     modal.style.display = "block";
     setFilterState();
     setPaginationState(true);
@@ -199,20 +195,17 @@ async function loadProblems(cursor = null) {
     emptyMessage.style.display = "none";
 
     try {
-        const [snapshot, countSnapshot] = await Promise.all([
-            getDocs(makeProblemsQuery(cursor)),
-            getCountFromServer(makeCountQuery())
-        ]);
+        const snapshot = await getDocs(makeProblemsQuery(cursor));
         const docs = snapshot.docs.slice(0, PAGE_SIZE);
-        const totalCount = countSnapshot.data().count;
-        totalPages = Math.ceil(totalCount / PAGE_SIZE);
+        
         hasNextPage = snapshot.docs.length > PAGE_SIZE;
         lastVisible = docs.length > 0 ? docs[docs.length - 1] : null;
 
-        await cacheCreators(docs);
+        await Promise.all([cacheCreators(docs), cacheSolved(docs)]);
         renderProblems(docs);
         updatePagination(docs.length);
-        await MathJax.typesetPromise([main]);
+        await window.MathJax?.startup?.promise;
+        await window.MathJax?.typesetPromise?.([main]);
     } catch (error) {
         console.error(error);
         const message = error && error.message ? error.message : "";
@@ -223,6 +216,7 @@ async function loadProblems(cursor = null) {
         updatePagination(0);
     } finally {
         modal.style.display = "none";
+        loading = false;
         setPaginationState(false);
     }
 }
@@ -233,6 +227,7 @@ function setFilterState() {
 }
 
 function setPaginationState(loading) {
+    [createdAtFilter, rateFilter, searchInput, clearSearchBtn, ...searchForm.querySelectorAll("button")].forEach(el => el.disabled = loading);
     prevBtn.disabled = loading || pageIndex === 0;
     nextBtn.disabled = loading || !hasNextPage;
 }
@@ -242,7 +237,16 @@ function updatePagination(renderedCount) {
     nextBtn.disabled = !hasNextPage;
     pageInfo.textContent = renderedCount === 0
         ? "0件"
-        : `${totalPages}ページ中 ${pageIndex + 1}ページ目`;
+        : `${pageIndex + 1}ページ目`;
+}
+
+async function cacheSolved(posts) {
+    solved = new Set();
+    if (!userID) return;
+    const ids = posts.filter(post => post.data().creator !== userID).map(post => post.id);
+    if (!ids.length) return;
+    const snapshot = await getDocs(query(collection(db, "users", userID, "solved"), where(documentId(), "in", ids)));
+    solved = new Set(snapshot.docs.map(item => item.id));
 }
 
 async function cacheCreators(posts) {
@@ -283,7 +287,7 @@ function renderProblems(posts) {
         const content = DOMPurify.sanitize(marked.parse(data.content));
         const user = userCache.get(data.creator) ?? {username: undefined, color: ""};
         const subject = subjects[data.category] ?? {text: data.category || "未分類", color: "#5f86c9"};
-        const isSolved = solved.includes(post.id) || (userID && data.creator === userID);
+        const isSolved = solved.has(post.id) || (userID && data.creator === userID);
         const problem = document.createElement("div");
         problem.className = "problem";
 

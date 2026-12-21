@@ -65,9 +65,9 @@ const title = document.getElementById("title");
 const problem = document.getElementById("problem");
 const problemPrevBtn = document.getElementById("problem-preview-btn");
 const problemPrev = document.getElementById("problem-preview");
-/*const explanation = document.getElementById("explanation");
+const explanation = document.getElementById("explanation");
 const explanationPrevBtn = document.getElementById("explanation-preview-btn");
-const explanationPrev = document.getElementById("explanation-preview");*/
+const explanationPrev = document.getElementById("explanation-preview");
 const answer = document.getElementById("answer");
 const category = document.getElementById("category");
 const status = document.getElementById("status");
@@ -96,6 +96,8 @@ onAuthStateChanged(auth, async (user) => {
                 
                 title.value = unescapeText(data.title);
                 problem.value = data.content;
+                explanation.value = typeof data.explanation === "string" ? data.explanation : "";
+                explanationPrevBtn.click();
                 answer.value = data.answer;
                 category.value = data.category;
                 status.value = data.status;
@@ -121,6 +123,17 @@ problemPrevBtn.addEventListener('click', () => {
     MathJax.typeset();
 });
 
+explanationPrevBtn.addEventListener("click", async () => {
+    await window.MathJax?.startup?.promise;
+    window.MathJax?.typesetClear?.([explanationPrev]);
+    explanationPrev.innerHTML = DOMPurify.sanitize(marked.parse(explanation.value));
+    explanationPrev.querySelectorAll("a").forEach(a => {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+    });
+    await window.MathJax?.typesetPromise?.([explanationPrev]);
+});
+
 form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (userID == "") return;
@@ -143,6 +156,7 @@ form.addEventListener('submit', async (e) => {
                     answer: answer.value,
                     category: category.value,
                     content: problem.value,
+                    explanation: explanation.value.trim(),
                     answerCount: data.answerCount ?? 0,
                     correctCount: data.correctCount ?? 0,
                     correctRate: data.correctRate ?? 0,
@@ -160,6 +174,7 @@ form.addEventListener('submit', async (e) => {
                 answer: answer.value,
                 category: category.value,
                 content: problem.value,
+                    explanation: explanation.value.trim(),
                 answerCount: data.answerCount ?? 0,
                 correctCount: data.correctCount ?? 0,
                 correctRate: data.correctRate ?? 0,

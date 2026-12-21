@@ -66,9 +66,9 @@ const title = document.getElementById("title");
 const problem = document.getElementById("problem");
 const problemPrevBtn = document.getElementById("problem-preview-btn");
 const problemPrev = document.getElementById("problem-preview");
-/*const explanation = document.getElementById("explanation");
+const explanation = document.getElementById("explanation");
 const explanationPrevBtn = document.getElementById("explanation-preview-btn");
-const explanationPrev = document.getElementById("explanation-preview");*/
+const explanationPrev = document.getElementById("explanation-preview");
 const answer = document.getElementById("answer");
 const status = document.getElementById("status");
 let userID = "";
@@ -100,11 +100,16 @@ onAuthStateChanged(auth, async (user) => {
                 }
                 title.value = unescapeText(data.title);
                 problem.value = data.content;
+                explanation.value = typeof data.explanation === "string" ? data.explanation : "";
+                explanationPrevBtn.click();
                 answer.value = data.answer;
                 status.textContent = data.status;
                 status.className = data.status;
                 problemPrevBtn.click();
-                if (data.status != "draft" && data.status != "rejected") form.classList.add("NA");
+                if (data.status != "draft" && data.status != "rejected") {
+                    form.classList.add("NA");
+                    [title, problem, explanation, answer].forEach(input => input.readOnly = true);
+                }
                 else editable = true;
             });
 
@@ -130,6 +135,17 @@ problemPrevBtn.addEventListener('click', () => {
     MathJax.typeset();
 });
 
+explanationPrevBtn.addEventListener("click", async () => {
+    await window.MathJax?.startup?.promise;
+    window.MathJax?.typesetClear?.([explanationPrev]);
+    explanationPrev.innerHTML = DOMPurify.sanitize(marked.parse(explanation.value));
+    explanationPrev.querySelectorAll("a").forEach(a => {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+    });
+    await window.MathJax?.typesetPromise?.([explanationPrev]);
+});
+
 form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (userID == "" || form.classList.contains("NA")) return;
@@ -145,7 +161,7 @@ form.addEventListener('submit', async (e) => {
 
     await getDoc(doc(db, "posts", problemID)).then(async myProblem => {
         const data = myProblem.data();
-        if (data.status != "draft" && data.status != "rejected") return;
+        if (data.creator !== userID || (data.status != "draft" && data.status != "rejected")) return;
         if (e.submitter.value == "delete") {
             // 削除
             await deleteDoc(doc(db, "posts", problemID));
@@ -157,6 +173,7 @@ form.addEventListener('submit', async (e) => {
                 answer: answer.value,
                 category: "",
                 content: problem.value,
+                    explanation: explanation.value.trim(),
                 createdAt: serverTimestamp(),
                 creator: userID,
                 answerCount: data.answerCount ?? 0,

@@ -74,3 +74,8 @@ button.NA:hover {
     font-size: 15px; 
     margin: 20px; 
 }
+
+.explanation-panel { box-sizing: border-box; width: 100%; border: 1px solid #dee2e6; margin: 0 0 20px; padding: 16px 20px; }
+.explanation-panel summary { cursor: pointer; font-weight: 600; color: #333; }
+.explanation-panel[open] summary { padding-bottom: 12px; border-bottom: 1px solid #dee2e6; }
+#explanation-content { padding-top: 12px; overflow-wrap: anywhere; }
