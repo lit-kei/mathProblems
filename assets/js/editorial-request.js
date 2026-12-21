@@ -68,8 +68,8 @@ const buttons = [...document.querySelectorAll(".editorial-review-actions button"
 let loaded = null;
 let busy = false;
 let generation = 0;
-$("request-back").href = review ? "secret.html" : "myProblems.html";
-$("request-problem").href = "solve.html?id=" + encodeURIComponent(id ?? "");
+$("request-back").addEventListener("click", () => { location.href = review ? "secret.html" : "myProblems.html"; });
+$("request-problem").addEventListener("click", () => { location.href = id ? "solve.html?id=" + encodeURIComponent(id) : "index.html"; });
 $("request-heading").textContent = review ? "解説吟味" : "公開済み問題の解説";
 const labels = {draft:"下書き", submitted:"承認待ち", rejected:"差し戻し", approved:"承認済み"};
 async function render(el, value) {

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>数楽問題倉庫</title>
 	<link rel="stylesheet" href="assets/css/style.css">
-	<link rel="stylesheet" href="assets/css/make.css">
+	<link rel="stylesheet" href="assets/css/make.css?v=editorial-buttons-2">
 	<script>
     window.MathJax = {
         tex: {
@@ -43,7 +43,7 @@
         </div>
     </header>
     <main>
-        <div class="container"><div id="main">
+        <div class="container editorial-request-page"><div id="main">
             <h3 id="request-heading">公開済み問題の解説</h3>
             <h4 id="request-title"></h4>
             <p id="request-status" role="status">読み込み中です．</p>
@@ -59,19 +59,19 @@
                 </div>
                 <div class="preview-container"><h4>プレビュー</h4><div class="markdown-body"><div id="request-preview"></div></div></div>
                 <div class="editorial-review-actions" id="author-actions" hidden>
-                    <button class="blue" id="request-save" type="button">下書き保存</button>
-                    <button class="blue" id="request-submit" type="button">解説を申請</button>
+                    <button class="editorial-button secondary" id="request-save" type="button">下書き保存</button>
+                    <button class="editorial-button primary" id="request-submit" type="button">解説を申請</button>
                 </div>
                 <div class="editorial-review-actions" id="review-actions" hidden>
-                    <button class="blue" id="request-approve" type="button">解説を承認</button>
-                    <button class="red" id="request-reject" type="button">差し戻し</button>
+                    <button class="editorial-button primary" id="request-approve" type="button">解説を承認</button>
+                    <button class="editorial-button danger" id="request-reject" type="button">差し戻し</button>
                 </div>
                 <p id="request-error" role="alert"></p>
             </div>
-            <p><a id="request-back" href="myProblems.html">戻る</a>　<a id="request-problem" href="index.html">問題を見る</a></p>
+            <nav class="editorial-navigation" aria-label="ページ移動"><button id="request-back" class="editorial-button secondary" type="button">戻る</button><button id="request-problem" class="editorial-button secondary" type="button">問題を見る</button></nav>
         </div></div>
     </main>
     <div class="search-modal" id="search-modal"><div class="spinner" id="spinner"></div></div>
-    <script src="assets/js/editorial-request.js?v=1" type="module"></script>
+    <script src="assets/js/editorial-request.js?v=2" type="module"></script>
 </body>
 </html>

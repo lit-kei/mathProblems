@@ -108,7 +108,7 @@ onAuthStateChanged(auth, async (user) => {
                 if (data.status === "approved") {
                     document.getElementById("problem-actions").hidden = true;
                     document.getElementById("editorial-request-box").hidden = false;
-                    document.getElementById("editorial-request-link").href = `editorial-request.html?id=${encodeURIComponent(problemID)}`;
+                    document.getElementById("editorial-request-link").onclick = () => { window.location.href = `editorial-request.html?id=${encodeURIComponent(problemID)}`; };
                     const labels = {submitted:"解説の承認待ち", rejected:"解説の差し戻し", approved:"解説承認済み", draft:"解説の下書き"};
                     document.getElementById("editorial-request-status").textContent = labels[data.explanationRequestStatus] ?? (data.explanation?.trim() ? "解説あり" : "解説未登録");
                 }
